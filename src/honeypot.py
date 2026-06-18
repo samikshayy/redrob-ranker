@@ -71,19 +71,34 @@ def _parse_date(s):
 
 
 def check_company_founding_date(candidate: Dict[str, Any]) -> List[str]:
-    """Flag career_history entries that start before the named company's
-    real-world founding year."""
+    """Flag career_history entries that start meaningfully before the
+    named company's real-world founding year.
+
+    Empirically (see notebooks/), most named real-world companies in this
+    dataset have a 0% violation rate -- the generator respects their
+    founding dates exactly -- which is strong evidence that the small set
+    of companies where violations *do* occur (CRED, Sarvam AI, Krutrim)
+    are deliberately-placed honeypots rather than generator noise.
+    However, the gap-size distribution for those violations is mostly
+    1-2 years; only a minority are 3+ years, which is the severity the
+    spec's own example describes ("8 years of experience at a company
+    founded 3 years ago"). We use a >=2 year gap as the flag threshold to
+    avoid penalizing what may be off-by-one rounding artifacts at the
+    1-year boundary, while still catching the clearly-impossible cases.
+    """
     flags = []
+    MIN_GAP_YEARS = 2
     for job in candidate.get("career_history", []):
         company = job.get("company")
         founding_year = jd.COMPANY_FOUNDING_YEAR.get(company)
         if founding_year is None:
             continue
         start = _parse_date(job.get("start_date"))
-        if start and start.year < founding_year:
+        if start and (founding_year - start.year) >= MIN_GAP_YEARS:
             flags.append(
                 f"claims employment at {company} starting {job.get('start_date')}, "
-                f"but {company} was founded in {founding_year}"
+                f"but {company} was founded in {founding_year} "
+                f"({founding_year - start.year} years later)"
             )
     return flags
 
