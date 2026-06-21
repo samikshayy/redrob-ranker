@@ -1,0 +1,15 @@
+# Redrob ranker — runtime dependencies
+# ------------------------------------------------------------------
+# The ranking step that produces submission.csv uses ONLY the Python
+# standard library (json, csv, gzip, re, datetime, dataclasses,
+# argparse). This is a deliberate design choice: it guarantees the
+# Stage-3 reproduction runs inside a minimal CPU-only, no-network
+# sandbox with no dependency-resolution risk, and keeps memory and
+# import time low for the 5-minute / 16 GB budget.
+#
+# Python 3.9+ is required (uses dataclasses with slots and the
+# `X | Y` type-union syntax in annotations under `from __future__`).
+#
+# Nothing below is needed to RUN the ranker; these are optional and
+# only used for development (running tests, formatting). Install with:
+#     pip install -r requirements-dev.txt

@@ -1,0 +1,93 @@
+# Redrob Hackathon — Submission Metadata
+# Mirrors submission_metadata_template.yaml. Fill in the <PLACEHOLDER> identity
+# fields before submitting via the portal; the technical fields below already
+# reflect this repository's actual implementation.
+
+# ============================================================================
+# Team identity   (FILL THESE IN)
+# ============================================================================
+team_name: "<YOUR_TEAM_NAME>"
+
+primary_contact:
+  name: "<YOUR_NAME>"
+  email: "<you@example.com>"
+  phone: "<+91-XXXXXXXXXX>"
+
+team_members:
+  - name: "<YOUR_NAME>"
+    email: "<you@example.com>"
+    role: "ML Engineer"
+
+# ============================================================================
+# Code and reproducibility
+# ============================================================================
+github_repo: "https://github.com/<YOUR_USERNAME>/redrob-ranker"
+
+sandbox_link: "https://huggingface.co/spaces/<YOUR_USERNAME>/redrob-ranker"
+# A working hosted environment that runs the ranker on a small candidate
+# sample. See README "Sandbox" section for one-command setup options
+# (HuggingFace Spaces / Colab / Docker).
+
+reproduce_command: "python rank.py --candidates ./candidates.jsonl --out ./submission.csv"
+# Single command, produces submission.csv from candidates.jsonl. Runs
+# end-to-end in ~25 s on CPU with no network. (Also accepts a .jsonl.gz path.)
+
+# ============================================================================
+# Compute environment
+# ============================================================================
+compute:
+  platform: "<e.g. MacBook Pro M2 / AWS c5.4xlarge>"
+  cpu_cores: 8
+  ram_gb: 16
+  python_version: "3.11"
+  os: "<e.g. Ubuntu 22.04 LTS / macOS 14>"
+  uses_gpu_for_inference: false          # CPU-only by design
+  has_network_during_ranking: false      # no API calls during ranking
+  pre_computation_required: false         # no embeddings/training to pre-compute
+  pre_computation_time_minutes: 0
+
+# ============================================================================
+# AI tools declaration
+# ============================================================================
+ai_tools_used:
+  - "Claude"
+
+ai_usage_summary: |
+  Claude (Anthropic) was used as a pair-programming and code-review assistant:
+  exploring the dataset, pressure-testing the scoring design, drafting and
+  refactoring code, and writing documentation. All architectural decisions,
+  the feature/scoring design, the honeypot-detection rules, and the final
+  weights are the team's own, validated by hand against the data. No candidate
+  records were sent to any hosted LLM, and the ranking pipeline itself makes no
+  LLM/API calls (it is pure standard-library Python, CPU-only, no network).
+
+# ============================================================================
+# Approach summary
+# ============================================================================
+methodology_summary: |
+  Transparent, feature-based ranker — no embeddings, no LLM calls in the
+  ranking path. Each candidate gets five interpretable components: title/
+  seniority fit, trust-adjusted skill coverage (proficiency tempered by
+  endorsements, usage duration, and Redrob's own assessment scores), career-
+  narrative substance (production ownership + retrieval/ranking + eval-rigor
+  language, weighted by employer tier), experience-band fit, and location fit.
+  These combine into a base score, multiplied by a behavioural-availability
+  modifier from redrob_signals (response rate, recency, open-to-work, notice
+  period), then reduced by soft penalties for the JD's stated disqualifiers
+  (keyword-stuffing, consulting-only careers, CV/speech-only, recent-LangChain-
+  only). A separate honeypot detector hard-demotes "impossible" profiles
+  (employment predating a company's founding year; structured years that
+  contradict the summary text; expert skills with zero usage). Title is the
+  decisive signal against keyword-stuffer traps; the endorsement/duration/
+  assessment trust multiplier catches lazy stuffing. Runs in ~25 s on 100K
+  candidates, CPU-only.
+
+# ============================================================================
+# Declarations
+# ============================================================================
+declarations:
+  read_submission_spec: true
+  code_is_original_work: true
+  no_collusion: true
+  honeypot_check_done: true     # explicit honeypot detector; 0 honeypots in top 100
+  reproduction_tested: true
