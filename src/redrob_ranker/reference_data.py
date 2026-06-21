@@ -84,13 +84,45 @@ FAANG_TIER_EMPLOYERS = {
 
 # Verified real-world founding years, used for the "company founded after
 # claimed employment start" honeypot check. Only companies with strong,
-# cross-corroborated evidence are included.
+# cross-corroborated evidence are included (verified via web search across
+# multiple sources). A career_history role whose start_date predates the
+# company's founding year is a genuine impossibility — exactly the spec's
+# "8 years of experience at a company founded 3 years ago" honeypot pattern.
+#
+# We focus on the recent, rare AI-native / product companies, because those
+# are the ones whose founding years are late enough (2014-2023) to actually
+# trip a plausible-looking 5-9 year career timeline. Older companies (FAANG,
+# IT-services) founded in the 1970s-2000s can never trip a modern timeline,
+# so listing them adds risk of stale-data error with no detection benefit.
 COMPANY_FOUNDING_YEAR = {
+    # Recent AI-native (the dangerous ones for date honeypots)
     "Sarvam AI": 2023,
     "Krutrim": 2023,
+    "Glance": 2019,
+    "Rephrase.ai": 2019,
+    "Observe.AI": 2017,
+    "Saarthi.ai": 2017,
     "Niramai": 2016,
-    "Haptik": 2013,
     "Yellow.ai": 2016,
+    "Verloop.io": 2016,
+    "Wysa": 2015,
+    "Locobuzz": 2015,
+    "Aganitha": 2016,
+    "Haptik": 2013,
+    "Mad Street Den": 2013,
+    # Recent Indian product / unicorn companies
+    "CRED": 2018,
+    "PhonePe": 2015,
+    "Meesho": 2015,
+    "Unacademy": 2015,
+    "PharmEasy": 2015,
+    "upGrad": 2015,
+    "Swiggy": 2014,
+    "Razorpay": 2014,
+    "Vedantu": 2011,
+    "BYJU'S": 2011,
+    "Paytm": 2010,
+    "Freshworks": 2010,
 }
 
 # Institution tiers, corroborating the schema's own `tier` field (tier_1 ..

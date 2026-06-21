@@ -76,6 +76,84 @@ def _build_evidence_clause(c: Candidate, breakdown: ScoreBreakdown) -> str:
     return "no strong evidence of retrieval/ranking/embeddings experience in skills or career history"
 
 
+def _positive_highlights(c: Candidate, breakdown: ScoreBreakdown) -> list[str]:
+    """Build a pool of concrete, candidate-specific positive facts to use as the
+    second sentence when there are no material concerns. Each is drawn straight
+    from the candidate's data so two strong candidates get different closers
+    (Stage-4 'variation' check) rather than one templated line."""
+    sig = c.signals
+    bf = breakdown.behavioral_feat
+    highlights: list[str] = []
+
+    rr = bf.recruiter_response_rate
+    saved = int(sig.get("saved_by_recruiters_30d", 0) or 0)
+    views = int(sig.get("profile_views_received_30d", 0) or 0)
+    gh = sig.get("github_activity_score", -1)
+    notice = bf.notice_period_days
+    days = bf.days_since_active
+    relocate = bool(sig.get("willing_to_relocate", False))
+    work_mode = sig.get("preferred_work_mode", "")
+    completeness = sig.get("profile_completeness_score", 0) or 0
+    endorsements = int(sig.get("endorsements_received", 0) or 0)
+    edu_tiers = {e.get("tier") for e in c.education}
+
+    # Strong recruiter demand
+    if saved >= 20:
+        highlights.append(f"in active recruiter demand ({saved} saves in the last 30 days)")
+    elif views >= 150:
+        highlights.append(f"high recruiter visibility ({views} profile views in 30 days)")
+    # Engaged / responsive
+    if rr >= 0.7:
+        highlights.append(f"highly responsive to recruiters ({rr:.0%} response rate)")
+    elif rr >= 0.4:
+        highlights.append(f"reasonably responsive to recruiters ({rr:.0%} response rate)")
+    # GitHub
+    if isinstance(gh, (int, float)) and gh >= 50:
+        highlights.append(f"strong open-source/GitHub activity (score {gh:.0f}/100)")
+    # Notice period (JD prefers sub-30-day, buys out up to 30)
+    if notice <= 30:
+        highlights.append(f"short {notice}-day notice period, within the JD's buy-out window")
+    elif notice <= 60:
+        highlights.append(f"{notice}-day notice period")
+    # Recency
+    if days <= 30:
+        highlights.append(f"active on the platform within the last {max(days,1)} days")
+    # Logistics fit
+    if relocate:
+        highlights.append("open to relocation")
+    if work_mode in ("hybrid", "flexible"):
+        highlights.append(f"prefers {work_mode} work, matching the JD's hybrid cadence")
+    # Education
+    if "tier_1" in edu_tiers:
+        highlights.append("tier-1 educational background")
+    # Profile quality
+    if completeness >= 85:
+        highlights.append(f"near-complete profile ({completeness:.0f}% completeness)")
+    if endorsements >= 100:
+        highlights.append(f"heavily endorsed ({endorsements} skill endorsements)")
+    # Verified nice-to-have skills matched
+    nice = breakdown.skill_feat.matched_nice_to_have_names
+    if nice:
+        highlights.append(f"also brings {_skill_phrase(nice[:2])}")
+
+    return highlights
+
+
+def _positive_closer(c: Candidate, breakdown: ScoreBreakdown) -> str:
+    """Pick 1-2 distinguishing positive facts, choosing deterministically by a
+    per-candidate offset so the *selection* (not just the numbers) varies across
+    candidates and the same candidate is stable across runs."""
+    highlights = _positive_highlights(c, breakdown)
+    if not highlights:
+        return "Profile is internally consistent with the senior title and shows no availability red flags."
+    seed = sum(ord(ch) for ch in c.candidate_id)
+    start = seed % len(highlights)
+    ordered = highlights[start:] + highlights[:start]
+    chosen = ordered[:2] if len(ordered) >= 2 else ordered
+    text = "; ".join(chosen)
+    return text[0].upper() + text[1:] + "."
+
+
 def _collect_concerns(breakdown: ScoreBreakdown) -> list[str]:
     concerns: list[str] = []
 
@@ -130,9 +208,6 @@ def generate_reasoning(c: Candidate, breakdown: ScoreBreakdown) -> str:
     if concerns:
         sentence_2 = "Concern: " + "; ".join(concerns[:2]) + "."
     else:
-        sentence_2 = (
-            f"Active and responsive on the platform (response rate "
-            f"{breakdown.behavioral_feat.recruiter_response_rate:.0%})."
-        )
+        sentence_2 = _positive_closer(c, breakdown)
 
     return f"{sentence_1} {sentence_2}"

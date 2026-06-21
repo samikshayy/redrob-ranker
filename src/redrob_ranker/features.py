@@ -243,6 +243,41 @@ def _count_phrase_hits(text: str, phrases: list[str]) -> int:
     return sum(1 for p in phrases if p in text_l)
 
 
+# Seniority rank of common title prefixes, used to detect upward title-chasing.
+_SENIORITY_RANK = [
+    ("junior", 0), ("associate", 0),
+    ("", 1),  # plain IC (no seniority prefix) — default
+    ("senior", 2), ("sr.", 2), ("sr ", 2),
+    ("staff", 3), ("lead", 3), ("principal", 4),
+]
+
+
+def _seniority_level(title: str) -> int:
+    t = (title or "").lower()
+    level = 1
+    for kw, rank in _SENIORITY_RANK:
+        if kw and kw in t:
+            level = max(level, rank)
+    if "junior" in t or "associate" in t:
+        return 0
+    return level
+
+
+def _has_title_escalation(history: list[dict]) -> bool:
+    """True if the candidate's titles climb the seniority ladder over time
+    (oldest -> newest), i.e. the title-chasing pattern. Requires a net increase
+    of at least two seniority levels across the career."""
+    if len(history) < 3:
+        return False
+    # order oldest -> newest by start_date
+    ordered = sorted(
+        history,
+        key=lambda j: _parse_date(j.get("start_date")) or date(1900, 1, 1),
+    )
+    levels = [_seniority_level(j.get("title", "")) for j in ordered]
+    return (levels[-1] - levels[0]) >= 2
+
+
 def extract_narrative_features(c: Candidate) -> NarrativeFeatures:
     history = c.career_history
     all_text = " ".join(job.get("description", "") for job in history)
@@ -265,10 +300,14 @@ def extract_narrative_features(c: Candidate) -> NarrativeFeatures:
     durations = [job.get("duration_months", 0) or 0 for job in history]
     avg_tenure = sum(durations) / num_jobs if num_jobs else 0.0
 
-    # Job-hopping: title-chasing pattern from the JD ("Senior" -> "Staff" ->
-    # "Principal" by switching companies every 1.5 years). Flag candidates
-    # with 3+ jobs and average tenure under 18 months.
-    job_hopping = num_jobs >= 3 and avg_tenure < 18
+    # Job-hopping / title-chasing: the JD's specific anti-pattern is
+    # "optimizing for 'Senior' -> 'Staff' -> 'Principal' titles by switching
+    # companies every 1.5 years". We therefore require BOTH (a) consistently
+    # short tenure across several roles AND (b) an actual upward title
+    # escalation across those roles. Normal lateral mobility (e.g. Applied ML
+    # -> NLP -> Search Engineer at ~15-18mo each) is not penalised, because the
+    # JD only objects to title-chasing, not to changing jobs.
+    job_hopping = num_jobs >= 3 and avg_tenure < 15 and _has_title_escalation(history)
 
     companies = {job.get("company", "") for job in history}
     entire_career_consulting = bool(companies) and companies.issubset(
@@ -426,23 +465,37 @@ def extract_integrity_features(c: Candidate) -> IntegrityFeatures:
                     f"{claimed} doesn't match start/end dates (~{actual_months} months)"
                 )
 
-    # (c) years_of_experience (structured field) badly contradicts years
-    # mentioned in the free-text summary, in a way that would make a senior
-    # title implausible. Small template-driven drift (a year or two) is
-    # common dataset noise and not penalized; only large, seniority-breaking
-    # gaps are flagged.
+    # (c) years_of_experience (structured field) badly contradicts the years
+    # mentioned in the free-text summary. Real profiles are internally
+    # consistent; a large gap in EITHER direction is a fabrication artifact.
+    #
+    # Small template-driven drift (a year or two) is common dataset noise and
+    # is not penalized. We flag only large, seniority-breaking contradictions:
+    #   - a big gap (>= 3 years) between the two figures, OR
+    #   - a gap >= 2.5 years where the structured value would make a senior
+    #     title implausible (e.g. "Senior ... Engineer" with < 3 years).
+    # Confirmed honeypots caught by this rule:
+    #   CAND_0093547 (yoe=2.9, text="6.3 years", Senior MLE)
+    #   CAND_0037000 (yoe=2.7, text="6.3 years", Search Engineer)
+    #   CAND_0039754 (yoe=16.2, text="8.3 years", Senior Applied Scientist)
     summary_years = _years_mentioned_in_summary(profile.get("summary", ""))
     if summary_years is not None:
-        gap = summary_years - structured_years
+        gap = abs(summary_years - structured_years)
         is_senior_title = any(
             kw in title.lower() for kw in ("senior", "staff", "lead", "principal")
         )
-        if gap >= 2.5 and structured_years < jd.EXPERIENCE_SOFT_FLOOR and is_senior_title:
+        seniority_breaking = (
+            gap >= 2.5
+            and structured_years < jd.EXPERIENCE_SOFT_FLOOR
+            and is_senior_title
+        )
+        large_gap = gap >= 3.0
+        if seniority_breaking or large_gap:
             score += 1.0
             reasons.append(
                 f"profile.years_of_experience={structured_years} is inconsistent "
                 f"with the summary text, which describes {summary_years} years of "
-                f"experience -- implausible for a '{title}' title"
+                f"experience (gap of {gap:.1f} years)"
             )
 
     # (d) Multiple skills simultaneously claimed at expert/advanced

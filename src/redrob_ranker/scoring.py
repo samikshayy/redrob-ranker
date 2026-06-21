@@ -140,11 +140,19 @@ def score_candidate(c: Candidate) -> ScoreBreakdown:
         disqualifier_penalty += 0.20
     base_fit *= max(0.05, 1.0 - disqualifier_penalty)
 
-    # Honeypot / integrity penalty: subtractive and can dominate, since a
-    # single strong honeypot signal (e.g. employment predating a company's
-    # founding) should be enough to sink an otherwise-perfect-looking profile
-    # to the bottom of the ranking, per the spec's honeypot-rate requirement.
-    honeypot_penalty = min(0.97, integrity_feat.honeypot_score * 0.55)
+    # Honeypot / integrity penalty: subtractive and dominant. These flags are
+    # genuine impossibilities (employment predating a company's founding, a
+    # years-of-experience figure that contradicts the candidate's own summary,
+    # etc.), and the spec forces such profiles to relevance tier 0 in the
+    # ground truth. A single hard flag should therefore be near-fatal on its
+    # own -- ranking even one honeypot in the top 10 is a strong negative
+    # signal, and >10% in the top 100 is a Stage-3 disqualifier. We map the
+    # first flag to a 0.92 penalty and saturate quickly toward 0.985 as more
+    # flags accumulate, so any flagged profile lands far below every clean one.
+    if integrity_feat.honeypot_score <= 0:
+        honeypot_penalty = 0.0
+    else:
+        honeypot_penalty = min(0.985, 0.92 + 0.04 * (integrity_feat.honeypot_score - 1.0))
     final_score = max(0.001, base_fit * (1.0 - honeypot_penalty))
 
     return ScoreBreakdown(
