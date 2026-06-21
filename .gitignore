@@ -1,0 +1,25 @@
+# Challenge data (provided separately; not committed — ~465 MB uncompressed)
+data/*.jsonl
+data/*.jsonl.gz
+data/*.json
+data/*.csv
+!data/.gitkeep
+
+# Generated submission(s)
+submission.csv
+*_submission.csv
+team_*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
