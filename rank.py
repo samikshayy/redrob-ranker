@@ -49,26 +49,38 @@ def main() -> None:
     t_scored = time.time()
     print(f"Scored {n_seen} candidates in {t_scored - t0:.2f}s", file=sys.stderr)
 
-    # Sort by score desc, tie-break by candidate_id ascending (matches the
-    # validator's required tie-break rule exactly).
-    scored.sort(key=lambda pair: (-pair[1].final_score, pair[0].candidate_id))
+    # Round scores to the precision we actually emit (4 dp) BEFORE sorting, so
+    # that two candidates who round to the same printed score are treated as a
+    # genuine tie and ordered by candidate_id ascending -- exactly what the
+    # validator checks. Sorting on the raw float first and rounding afterwards
+    # can manufacture ties between adjacent ranks whose ids are out of order.
+    SCORE_DP = 4
+    ranked = [
+        (round(breakdown.final_score, SCORE_DP), candidate.candidate_id, candidate, breakdown)
+        for candidate, breakdown in scored
+    ]
+    # Primary: rounded score desc. Secondary tie-break: candidate_id ascending.
+    ranked.sort(key=lambda r: (-r[0], r[1]))
 
-    top = scored[: args.top_n]
+    top = ranked[: args.top_n]
 
     rows = []
-    for rank, (candidate, breakdown) in enumerate(top, start=1):
+    for rank, (score, cid, candidate, breakdown) in enumerate(top, start=1):
         reasoning = generate_reasoning(candidate, breakdown)
         rows.append(
             {
-                "candidate_id": candidate.candidate_id,
+                "candidate_id": cid,
                 "rank": rank,
-                "score": round(breakdown.final_score, 4),
+                "score": score,
                 "reasoning": reasoning,
             }
         )
 
-    # Enforce monotonically non-increasing scores by rank, breaking any
-    # floating-point ties deterministically (validator requires this).
+    # Scores are already non-increasing by construction (we sorted on the
+    # rounded score). This loop is a defensive guarantee against any
+    # floating-point representation surprise; because rows are already in
+    # (score desc, id asc) order, clamping a value to its predecessor cannot
+    # create an id-ordering violation within an equal-score run.
     for i in range(1, len(rows)):
         if rows[i]["score"] > rows[i - 1]["score"]:
             rows[i]["score"] = rows[i - 1]["score"]
